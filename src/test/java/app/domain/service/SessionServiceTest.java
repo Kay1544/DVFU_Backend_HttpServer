@@ -1,7 +1,6 @@
 package app.domain.service;
 
 import app.domain.exception.ConflictException;
-import app.domain.exception.NotFoundException;
 import app.domain.exception.ValidationException;
 import app.domain.model.HallType;
 import app.domain.model.Movie;
@@ -20,11 +19,9 @@ class SessionServiceTest {
 
     @BeforeEach
     void setUp() {
-        // Создаем РЕАЛЬНЫЙ сервис фильмов, без моков
         movieService = new MovieService();
         sessionService = new SessionService(movieService);
         
-        // Создаем фильм, чтобы сеанс мог к нему привязаться
         movieService.create("Test Movie", 120);
     }
 
