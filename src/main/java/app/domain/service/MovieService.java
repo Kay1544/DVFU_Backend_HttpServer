@@ -1,17 +1,19 @@
 package app.domain.service;
 
+import app.domain.exception.NotFoundException;
 import app.domain.exception.ValidationException;
 import app.domain.model.Movie;
+import org.springframework.stereotype.Service;
+
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
+@Service
 public class MovieService {
     private final Map<Long, Movie> movies = new ConcurrentHashMap<>();
     private final AtomicLong nextId = new AtomicLong(1);
-
-    public MovieService() {}
 
     public Movie create(String title, int durationMinutes) {
         if (title == null || title.isBlank()) throw new ValidationException("Title cannot be empty");
@@ -30,7 +32,7 @@ public class MovieService {
 
     public Movie findById(long id) {
         Movie m = movies.get(id);
-        if (m == null) throw new app.domain.exception.NotFoundException("Movie with id " + id + " not found");
+        if (m == null) throw new NotFoundException("Movie with id " + id + " not found");
         return m;
     }
 

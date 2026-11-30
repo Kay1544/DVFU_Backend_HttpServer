@@ -4,18 +4,21 @@ import app.domain.exception.ConflictException;
 import app.domain.exception.NotFoundException;
 import app.domain.exception.ValidationException;
 import app.domain.model.*;
+import org.springframework.stereotype.Service;
+
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
+@Service
 public class SessionService {
     private final Map<Long, Session> sessions = new ConcurrentHashMap<>();
     private final AtomicLong nextId = new AtomicLong(1);
-    private MovieService movieService;
+    private final MovieService movieService;
 
-    public void setMovieService(MovieService movieService) {
+    public SessionService(MovieService movieService) {
         this.movieService = movieService;
     }
 
@@ -24,13 +27,12 @@ public class SessionService {
     }
 
     public synchronized Session create(long movieId, Instant startTime, HallType type, double price) {
-        if (movieService != null) {
-            movieService.findById(movieId);
-        }
+        movieService.findById(movieId);
+        
         if (startTime == null) throw new ValidationException("Start time is required");
         if (startTime.isBefore(Instant.now())) throw new ValidationException("Start time must be in the future");
         if (price < 0) throw new ValidationException("Price cannot be negative");
-        if (type == null) throw new ValidationException("Hall type is required (STANDARD or IMAX)");
+        if (type == null) throw new ValidationException("Hall type is required");
 
         long id = nextId.getAndIncrement();
         Session session = type == HallType.IMAX
@@ -55,13 +57,11 @@ public class SessionService {
         return s;
     }
 
-
     public synchronized Session update(long id, Double price, Instant startTime) {
         Session s = findById(id);
         if (s.getStartTime().isBefore(Instant.now())) {
             throw new ConflictException("Cannot update a session that has already started");
         }
-
         Session updated = s.getHallType() == HallType.IMAX
                 ? new ImaxSession(id, s.getMovieId(), startTime != null ? startTime : s.getStartTime(), price != null ? price : s.getPrice())
                 : new StandardSession(id, s.getMovieId(), startTime != null ? startTime : s.getStartTime(), price != null ? price : s.getPrice());
@@ -83,7 +83,6 @@ public class SessionService {
         if ((long) s.getSoldTickets() + count > s.getCapacity()) {
             throw new ConflictException("Not enough seats available. Left: " + (s.getCapacity() - s.getSoldTickets()));
         }
-        
         s.buyTickets(count);
         return s;
     }
