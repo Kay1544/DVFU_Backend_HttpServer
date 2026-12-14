@@ -1,17 +1,28 @@
 package app.domain.service;
 
+import app.domain.exception.ConflictException;
+import app.domain.exception.NotFoundException;
 import app.domain.exception.ValidationException;
 import app.domain.model.Movie;
-import java.util.*;
+import app.domain.repository.SessionRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
+@Service
 public class MovieService {
     private final Map<Long, Movie> movies = new ConcurrentHashMap<>();
     private final AtomicLong nextId = new AtomicLong(1);
+    private final SessionRepository sessionRepository;
 
-    public MovieService() {}
+    public MovieService(SessionRepository sessionRepository) {
+        this.sessionRepository = sessionRepository;
+    }
 
     public Movie create(String title, int durationMinutes) {
         if (title == null || title.isBlank()) throw new ValidationException("Title cannot be empty");
@@ -30,7 +41,7 @@ public class MovieService {
 
     public Movie findById(long id) {
         Movie m = movies.get(id);
-        if (m == null) throw new app.domain.exception.NotFoundException("Movie with id " + id + " not found");
+        if (m == null) throw new NotFoundException("Movie with id " + id + " not found");
         return m;
     }
 
@@ -45,6 +56,9 @@ public class MovieService {
 
     public void delete(long id) {
         findById(id);
+        if (sessionRepository.existsByMovieId(id)) {
+            throw new ConflictException("Cannot delete movie with existing sessions");
+        }
         movies.remove(id);
     }
 }
