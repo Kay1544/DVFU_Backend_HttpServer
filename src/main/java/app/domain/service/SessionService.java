@@ -1,89 +1,73 @@
 package app.domain.service;
+import app.domain.model.*;
 
 import app.domain.exception.ConflictException;
-import app.domain.exception.NotFoundException;
 import app.domain.exception.ValidationException;
-import app.domain.model.*;
+import app.domain.model.HallType;
+import app.domain.model.Session;
+import app.domain.repository.SessionRepository;
+import org.springframework.stereotype.Service;
+
 import java.time.Instant;
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.List;
 import java.util.stream.Collectors;
 
+@Service
 public class SessionService {
-    private final Map<Long, Session> sessions = new ConcurrentHashMap<>();
-    private final AtomicLong nextId = new AtomicLong(1);
-    private MovieService movieService;
+    private final SessionRepository sessionRepository;
+    private final MovieService movieService;
 
-    public void setMovieService(MovieService movieService) {
+    public SessionService(SessionRepository sessionRepository, MovieService movieService) {
+        this.sessionRepository = sessionRepository;
         this.movieService = movieService;
     }
 
-    public boolean existsByMovieId(long movieId) {
-        return sessions.values().stream().anyMatch(s -> s.getMovieId() == movieId);
-    }
+    public Session create(long movieId, Instant startTime, HallType type, double price) {
+        movieService.findById(movieId);
 
-    public synchronized Session create(long movieId, Instant startTime, HallType type, double price) {
-        if (movieService != null) {
-            movieService.findById(movieId);
-        }
         if (startTime == null) throw new ValidationException("Start time is required");
         if (startTime.isBefore(Instant.now())) throw new ValidationException("Start time must be in the future");
         if (price < 0) throw new ValidationException("Price cannot be negative");
-        if (type == null) throw new ValidationException("Hall type is required (STANDARD or IMAX)");
+        if (type == null) throw new ValidationException("Hall type is required");
 
-        long id = nextId.getAndIncrement();
+        long id = sessionRepository.nextId();
         Session session = type == HallType.IMAX
                 ? new ImaxSession(id, movieId, startTime, price)
                 : new StandardSession(id, movieId, startTime, price);
-        sessions.put(id, session);
+        sessionRepository.save(session);
         return session;
     }
 
     public List<Session> findAll(Long movieId, HallType type, Boolean onlyAvailable) {
-        return sessions.values().stream()
+        return sessionRepository.findAll().stream()
                 .filter(s -> movieId == null || s.getMovieId() == movieId)
                 .filter(s -> type == null || s.getHallType() == type)
                 .filter(s -> onlyAvailable == null || !onlyAvailable || s.getSoldTickets() < s.getCapacity())
-                .sorted(Comparator.comparingLong(Session::getId))
                 .collect(Collectors.toList());
     }
 
     public Session findById(long id) {
-        Session s = sessions.get(id);
-        if (s == null) throw new NotFoundException("Session with id " + id + " not found");
-        return s;
+        return sessionRepository.findById(id);
     }
 
-
-    public synchronized Session update(long id, Double price, Instant startTime) {
-        Session s = findById(id);
+    public Session update(long id, Double price, Instant startTime) {
+        Session s = sessionRepository.findById(id);
         if (s.getStartTime().isBefore(Instant.now())) {
             throw new ConflictException("Cannot update a session that has already started");
         }
-
-        Session updated = s.getHallType() == HallType.IMAX
-                ? new ImaxSession(id, s.getMovieId(), startTime != null ? startTime : s.getStartTime(), price != null ? price : s.getPrice())
-                : new StandardSession(id, s.getMovieId(), startTime != null ? startTime : s.getStartTime(), price != null ? price : s.getPrice());
-        sessions.put(id, updated);
-        return updated;
+        s.update(startTime, price);
+        return s;
     }
 
-    public synchronized void delete(long id) {
-        findById(id);
-        sessions.remove(id);
+    public void delete(long id) {
+        sessionRepository.findById(id);
+        sessionRepository.delete(id);
     }
 
-    public synchronized Session buyTickets(long id, int count) {
-        Session s = findById(id);
-        Instant now = Instant.now();
+    public Session buyTickets(long id, int count) {
+        Session s = sessionRepository.findById(id);
         if (count <= 0) throw new ValidationException("Ticket count must be positive");
-
-        s.validateBuy(count, now);
-        if ((long) s.getSoldTickets() + count > s.getCapacity()) {
-            throw new ConflictException("Not enough seats available. Left: " + (s.getCapacity() - s.getSoldTickets()));
-        }
-        
+        s.validateBuy(count, Instant.now());
         s.buyTickets(count);
         return s;
     }

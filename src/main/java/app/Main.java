@@ -1,31 +1,11 @@
 package app;
 
-import app.domain.service.MovieService;
-import app.domain.service.SessionService;
-import app.http.MovieHandler;
-import app.http.SessionHandler;
-import com.sun.net.httpserver.HttpServer;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.util.concurrent.Executors;
-
+@SpringBootApplication
 public class Main {
-    private static final int PORT = 8080;
-
-    public static void main(String[] args) throws IOException {
-        SessionService sessionService = new SessionService();
-        MovieService movieService = new MovieService();
-        sessionService.setMovieService(movieService);
-
-        HttpServer server = HttpServer.create(new InetSocketAddress(PORT), 0);
-        server.setExecutor(Executors.newFixedThreadPool(10)); 
-
-        server.createContext("/ping", new PingHandler());
-        server.createContext("/movies", new MovieHandler(movieService, sessionService));
-        server.createContext("/sessions", new SessionHandler(sessionService));
-
-        server.start();
-        System.out.println("Сервер запущен: http://localhost:" + PORT);
+    public static void main(String[] args) {
+        SpringApplication.run(Main.class, args);
     }
 }
