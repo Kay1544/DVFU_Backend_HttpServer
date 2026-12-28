@@ -8,8 +8,8 @@ import java.time.Instant;
 public abstract class Session {
     private final long id;
     private final long movieId;
-    private final Instant startTime;
-    private final double price;
+    private Instant startTime;
+    private double price;
     private int soldTickets;
 
     protected Session(long id, long movieId, Instant startTime, double price) {
@@ -29,6 +29,21 @@ public abstract class Session {
     public abstract HallType getHallType();
     public abstract int getCapacity();
     public abstract void validateBuy(int count, Instant now);
+
+    public synchronized void update(Instant newStartTime, Double newPrice) {
+        if (newPrice != null) {
+            if (newPrice < 0) {
+                throw new ValidationException("Price cannot be negative");
+            }
+            this.price = newPrice;
+        }
+        if (newStartTime != null) {
+            if (newStartTime.isBefore(Instant.now())) {
+                throw new ValidationException("Start time must be in the future");
+            }
+            this.startTime = newStartTime;
+        }
+    }
 
     public synchronized void buyTickets(int count) {
         if (count <= 0) {
